@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StreamZone — Live Sports</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.4.12/hls.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap');
+
+    :root {
+      --bg:       #0a0a0f;
+      --surface:  #13131c;
+      --card:     #1a1a28;
+      --border:   #2a2a40;
+      --accent:   #e8ff47;
+      --accent2:  #ff4757;
+      --text:     #f0f0f8;
+      --muted:    #7070a0;
+      --live:     #ff3355;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── HEADER ── */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(10,10,15,0.92);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+    }
+
+    .logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.9rem;
+      letter-spacing: 2px;
+      color: var(--text);
+    }
+    .logo span { color: var(--accent); }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: .4rem .8rem;
+      flex: 1;
+      max-width: 360px;
+      margin: 0 1.5rem;
+    }
+    .search-box input {
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: .9rem;
+      width: 100%;
+      font-family: 'Inter', sans-serif;
+    }
+    .search-box input::placeholder { color: var(--muted); }
+
+    .live-badge {
+      display: flex;
+      align-items: center;
+      gap: .4rem;
+      background: rgba(255,51,85,0.15);
+      border: 1px solid rgba(255,51,85,0.4);
+      border-radius: 20px;
+      padding: .3rem .75rem;
+      font-size: .75rem;
+      font-weight: 600;
+      color: var(--live);
+      letter-spacing: .5px;
+    }
+    .live-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--live);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity:1; transform:scale(1); }
+      50%      { opacity:.4; transform:scale(.7); }
+    }
+
+    /* ── FILTERS ── */
+    .filters {
+      padding: .75rem 1.5rem;
+      display: flex;
+      gap: .5rem;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      scrollbar-width: none;
+    }
+    .filters::-webkit-scrollbar { display: none; }
+
+    .filter-btn {
+      white-space: nowrap;
+      padding: .35rem .9rem;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: .8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all .2s;
+      font-family: 'Inter', sans-serif;
+    }
+    .filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .filter-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #000;
+      font-weight: 700;
+    }
+
+    /* ── LAYOUT ── */
+    .main {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      height: calc(100vh - 109px);
+    }
+
+    /* ── SIDEBAR / CHANNEL LIST ── */
+    .sidebar {
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      background: var(--surface);
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .sidebar-title {
+      padding: 1rem 1.25rem .6rem;
+      font-size: .7rem;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      position: sticky;
+      top: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .channel-item {
+      display: flex;
+      align-items: center;
+      gap: .85rem;
+      padding: .85rem 1.25rem;
+      cursor: pointer;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      transition: background .15s;
+      position: relative;
+    }
+    .channel-item:hover { background: rgba(232,255,71,0.04); }
+    .channel-item.active {
+      background: rgba(232,255,71,0.08);
+      border-left: 3px solid var(--accent);
+    }
+
+    .ch-icon {
+      width: 42px; height: 42px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.15rem;
+      flex-shrink: 0;
+      font-weight: 700;
+      font-family: 'Bebas Neue', sans-serif;
+      letter-spacing: 1px;
+      color: var(--accent);
+    }
+
+    .ch-info { flex: 1; min-width: 0; }
+    .ch-name {
+      font-size: .88rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ch-tag {
+      font-size: .68rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .live-pill {
+      font-size: .6rem;
+      font-weight: 700;
+      letter-spacing: .5px;
+      color: var(--live);
+      background: rgba(255,51,85,0.12);
+      border: 1px solid rgba(255,51,85,0.3);
+      border-radius: 4px;
+      padding: 2px 5px;
+    }
+
+    /* ── PLAYER AREA ── */
+    .player-area {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .player-wrapper {
+      position: relative;
+      background: #000;
+      aspect-ratio: 16/9;
+      max-height: 56vh;
+    }
+
+    #videoPlayer {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .player-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: .75rem;
+      pointer-events: none;
+    }
+    .overlay-icon {
+      font-size: 3rem;
+      opacity: .35;
+    }
+    .overlay-text {
+      font-size: 1rem;
+      color: var(--muted);
+    }
+
+    .loading-spinner {
+      display: none;
+      position: absolute;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,.6);
+    }
+    .loading-spinner.active { display: flex; }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 3px solid rgba(232,255,71,.15);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── NOW PLAYING INFO ── */
+    .now-playing {
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: .85rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .np-icon {
+      width: 44px; height: 44px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.1rem;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .np-name { font-size: 1rem; font-weight: 700; }
+    .np-url  { font-size: .7rem; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 500px; }
+
+    .error-msg {
+      display: none;
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(255,71,87,.15);
+      border-top: 1px solid rgba(255,71,87,.4);
+      color: var(--accent2);
+      padding: .5rem 1rem;
+      font-size: .8rem;
+    }
+    .error-msg.visible { display: block; }
+
+    /* ── GRID VIEW (bottom) ── */
+    .channel-grid {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1rem 1.25rem;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .grid-title {
+      font-size: .7rem;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: .75rem;
+    }
+
+    .ch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: .65rem;
+    }
+
+    .ch-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: .75rem;
+      cursor: pointer;
+      transition: all .2s;
+      display: flex;
+      flex-direction: column;
+      gap: .4rem;
+    }
+    .ch-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(232,255,71,.08);
+    }
+    .ch-card.active { border-color: var(--accent); background: rgba(232,255,71,.06); }
+
+    .card-icon {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1rem;
+      color: var(--accent);
+      letter-spacing: 1px;
+    }
+    .card-name {
+      font-size: .78rem;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .card-tag {
+      font-size: .65rem;
+      color: var(--muted);
+    }
+
+    .no-results {
+      color: var(--muted);
+      text-align: center;
+      padding: 2rem;
+      font-size: .9rem;
+    }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 768px) {
+      .main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+      .sidebar { display: none; }
+      .player-wrapper { max-height: 40vw; min-height: 200px; }
+      .search-box { max-width: 180px; margin: 0 .5rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Stream<span>Zone</span></div>
+  <div class="search-box">
+    <svg width="14" height="14" fill="none" stroke="#7070a0" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="searchInput" placeholder="Search channels…" />
+  </div>
+  <div class="live-badge">
+    <span class="live-dot"></span> LIVE
+  </div>
+</header>
+
+<div class="filters" id="filters"></div>
+
+<div class="main">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-title" id="sidebarCount">All Channels</div>
+    <div id="channelList"></div>
+  </div>
+
+  <!-- PLAYER + GRID -->
+  <div class="player-area">
+    <div class="player-wrapper">
+      <video id="videoPlayer" controls playsinline></video>
+      <div class="player-overlay" id="playerOverlay">
+        <div class="overlay-icon">📺</div>
+        <div class="overlay-text">Select a channel to start watching</div>
+      </div>
+      <div class="loading-spinner" id="loadingSpinner">
+        <div class="spinner"></div>
+      </div>
+      <div class="error-msg" id="errorMsg">⚠ Stream could not be loaded. Try another source.</div>
+    </div>
+
+    <div class="now-playing" id="nowPlaying" style="display:none">
+      <div class="np-icon" id="npIcon">—</div>
+      <div>
+        <div class="np-name" id="npName">—</div>
+        <div class="np-url"  id="npUrl">—</div>
+      </div>
+    </div>
+
+    <div class="channel-grid">
+      <div class="grid-title">Quick Pick</div>
+      <div class="ch-grid" id="channelGrid"></div>
+      <div class="no-results" id="noResults" style="display:none">No channels found.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── RAW CHANNEL DATA ──────────────────────────────────────────────────────────
+const RAW_CHANNELS = [
+  { name: "TNT Sports ARG",        url: "https://1nyaler.streamhostingcdn.top/stream/30/index.m3u8",       region: "AR" },
+  { name: "TyC Sports ARG",        url: "https://1nyaler.streamhostingcdn.top/stream/84/index.m3u8",       region: "AR" },
+  { name: "ESPN LAT",              url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-espnlat_720.m3u8",  region: "LAT" },
+  { name: "ESPN ARG",              url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-espnar_lng.m3u8",   region: "AR" },
+  { name: "ESPN 2",                url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-espn2ar_lng.m3u8",  region: "AR" },
+  { name: "ESPN 3",                url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-espn3ar_lng.m3u8",  region: "AR" },
+  { name: "ESPN 4",                url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-espn4lat.playlist.m3u8", region: "LAT" },
+  { name: "ESPN 5 720p",           url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-espn5lat_720.m3u8", region: "LAT" },
+  { name: "ESPN 6",                url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-espn6lat_720.m3u8", region: "LAT" },
+  { name: "ESPN 7",                url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-espn7lt_720.m3u8",  region: "LAT" },
+  { name: "ESPN PREMIUM",          url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-espnpremar_lng.m3u8", region: "AR" },
+  { name: "ESPN DEPORTES",         url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/112.m3u8", region: "LAT" },
+  { name: "FOX SPORTS",            url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-fox1ar_720.m3u8", region: "AR" },
+  { name: "FOX SPORT 2",           url: "http://181.191.141.7/Live/51334cbb88db0e050c59ef2d28c53491/local-fox2ar.playlist.m3u8", region: "AR" },
+  { name: "Win Sports",            url: "http://181.78.17.52:8000/play/a0pw/index.m3u8",                   region: "CO" },
+  { name: "WIN SPORTS+",           url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/126.m3u8", region: "CO" },
+  { name: "DSports",               url: "http://205.235.6.29:8000/play/a0nq/index.m3u8",                   region: "LAT" },
+  { name: "DSPORTS+",              url: "http://217.26.190.76:8888/play/a0jb/index.m3u8",                  region: "LAT" },
+  { name: "TYC SPORTS",            url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/8631.m3u8", region: "AR" },
+  { name: "DAZN F1",               url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/374.m3u8", region: "INT" },
+  { name: "DAZN 1",                url: "http://znty.dyndns.org:5010/hls/eleven1.m3u8",                    region: "INT" },
+  { name: "DAZN 2",                url: "http://znty.dyndns.org:5010/hls/eleven2.m3u8",                    region: "INT" },
+  { name: "DAZN 3",                url: "http://znty.dyndns.org:5010/hls/eleven3.m3u8",                    region: "INT" },
+  { name: "EUROSPORT 1",           url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/618.m3u8", region: "EU" },
+  { name: "EUROSPORT 2",           url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/619.m3u8", region: "EU" },
+  { name: "BEIN SPORTS Ñ",         url: "https://amg01334-beinsportsllc-beinxtraesp-localnow-aekzc.amagi.tv/playlist.m3u8", region: "INT" },
+  { name: "BEIN SPORTS Extra",     url: "https://bein-esp-xumo.amagi.tv/playlist.m3u8",                    region: "INT" },
+  { name: "BEIN SPORTS 2 TR",      url: "https://andro.okan11gote12sokan.cfd/checklist/androstreamlivebs2.m3u8", region: "TR" },
+  { name: "BEIN SPORTS 3 TR",      url: "https://andro.okan11gote12sokan.cfd/checklist/androstreamlivebs3.m3u8", region: "TR" },
+  { name: "CLARO SPORTS",          url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/103.m3u8", region: "LAT" },
+  { name: "TUDN 1",                url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/128.m3u8", region: "MX" },
+  { name: "TUDN 2",                url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/791.m3u8", region: "MX" },
+  { name: "SKY SPORT LALIGA",      url: "http://179.60.224.196:8000/play/a0i7/index.m3u8",                  region: "MX" },
+  { name: "TNT SPORTS CHILE",      url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/462.m3u8", region: "CL" },
+  { name: "FOX (LAT)",             url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/459.m3u8", region: "LAT" },
+  { name: "FOX 2 (LAT)",           url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/10532.m3u8", region: "LAT" },
+  { name: "REAL MADRID TV",        url: "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/bitrate_3.m3u8", region: "ES" },
+  { name: "Gol TV",                url: "http://38.44.109.41:8003/play/a02h/index.m3u8",                   region: "LAT" },
+  { name: "Movistar Deportes",     url: "http://38.226.210.46:8000/play/a06d/index.m3u8",                  region: "LAT" },
+  { name: "Tigo Sports",           url: "http://181.78.17.52:8000/play/a0rq/index.m3u8",                   region: "LAT" },
+  { name: "ADRENALINA SPORTS",     url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/98.m3u8",  region: "LAT" },
+  { name: "Golf Channel",          url: "http://45.167.1.136:8000/play/a05s",                              region: "USA" },
+  { name: "NBC Team USA",          url: "https://amg01416-amg01416c4-firetv-us-4522.playouts.now.amagi.tv/playlist.m3u8", region: "USA" },
+  { name: "NBA TV",                url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/402.m3u8", region: "USA" },
+  { name: "Fox Soccer Plus",       url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/3414.m3u8", region: "USA" },
+  { name: "SPORT ITALIA",          url: "https://amg01370-italiansportcom-sportitalia-rakuten-3hmdb.amagi.tv/amRdirect/ads_pod_type=playerpage_midroll&ads_env=prod&ads_ppid=&ads_rtvid=271861&ads_streaming_id=4f185419-74f6-4564-8ea9-4cdc60746e2f&ads_amagi_channel=781&ads_device_type=web&ads_device_model=&ads_device_year=&ads_player_width=&ads_rtv_content_language=ita&ads_market=it&ads_rtv_content_id=3741&ads_device_make=&ads_user_type=visitor&ads_content_classification=6&ads_gdpr_consent=&ads_device_lmt=1&ads_player_height=&uid=1gnmqg5gu-qsvc-bfo-gaq3-3dgjgexshpe/hls/amagi_hls_data_rakutenAA-sportitalia-rakuten/CDN/1920x1080_4540800/chunklist.m3u8", region: "IT" },
+  { name: "L'Equipe",              url: "https://jmp2.uk/stvp-FR200016Y5",                                 region: "FR" },
+  { name: "CANAL+ Sport FR",       url: "http://151.80.18.177:86/Canal+_sport_HD/index.m3u8",              region: "FR" },
+  { name: "Bein Sport 1 FR",       url: "http://99.27.51.147:8080/BeinSport/index.m3u8",                   region: "FR" },
+  { name: "Red Bull TV",           url: "http://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master_3360.m3u8", region: "INT" },
+  { name: "AYM Sports",            url: "https://aym-as.otteravision.com/aym/as/as.m3u8",                  region: "TR" },
+  { name: "Матч! Футбол 1",        url: "http://cdntv.online/low/9mlxywika2/55.m3u8",                      region: "RU" },
+  { name: "Матч! Футбол 2",        url: "http://cdntv.online/low/9mlxywika2/56.m3u8",                      region: "RU" },
+  { name: "Матч! Футбол 3",        url: "http://cdntv.online/low/9mlxywika2/57.m3u8",                      region: "RU" },
+  { name: "MAX SPORT 1 BG",        url: "http://77.46.130.252:99/maxsport1",                               region: "BG" },
+  { name: "MAX SPORT 2 BG",        url: "http://77.46.130.252:99/maxsport2",                               region: "BG" },
+  { name: "MAX SPORT 3 BG",        url: "http://77.46.130.252:99/maxsport3",                               region: "BG" },
+  { name: "MAX SPORT 4 BG",        url: "http://77.46.130.252:99/maxsport4",                               region: "BG" },
+  { name: "CT SPORT HD CZ",        url: "http://88.212.15.19/live/test_ctsport_25p/playlist.m3u8",         region: "CZ" },
+  { name: "ARENA SPORT 1 CZ",      url: "http://88.212.15.19/live/test_arenasport/playlist.m3u8",          region: "CZ" },
+  { name: "RS Sports 1",           url: "https://video07.logicahost.com.br/rssports01/rssports01/playlist.m3u8", region: "BR" },
+  { name: "RS Sports 2",           url: "https://video07.logicahost.com.br/rssports02/rssports02/playlist.m3u8", region: "BR" },
+  { name: "RS Sports 3",           url: "https://video07.logicahost.com.br/rssports03/rssports03/playlist.m3u8", region: "BR" },
+  { name: "CAZE TV BR",            url: "https://dfr80qz435crc.cloudfront.net/MNOP/Amagi/Caze/Caze_TV_BR/Caze_TV.m3u8", region: "BR" },
+  { name: "Setanta Sport UA",      url: "http://217.174.225.146/hls/ch004_720/index.m3u8",                 region: "UA" },
+  { name: "Fox Sports IN",         url: "http://y3fqd48g.megatv.fun/iptv/NRLXRWSBWBPLN4/19146/index.m3u8", region: "IN" },
+  { name: "Sport5 IL",             url: "https://rgelive.akamaized.net/hls/live/2043095/live3/playlist.m3u8", region: "IL" },
+  { name: "Sportdigital DE",       url: "https://jmp2.uk/stvp-ATAJ0500433A",                               region: "DE" },
+  { name: "BEK Sports West USA",   url: "https://cdn3.wowza.com/5/ZWQ1K2NYTmpFbGsr/BEK-WOWZA-1/smil:BEKPRIMEW.smil/.m3u8", region: "USA" },
+  { name: "MTR Sports UK",         url: "https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg02873-kravemedia-mtrspt1-distrotv/playlist.m3u8", region: "UK" },
+  { name: "Garage TV",             url: "https://stream1.sersat.com/hls/garagetv.m3u8",                    region: "INT" },
+  { name: "TELEFE ARG",            url: "http://200.115.120.1:8000/play/ca016/index.m3u8",                 region: "AR" },
+  { name: "ESPN CO",               url: "https://tv.topmediatv.net:25463/live/TopMediaWeb/bOteTR8ED1/10685.m3u8", region: "CO" },
+  { name: "ESPN 2 CO",             url: "http://200.10.30.241:8000/play/a01r/index.m3u8",                  region: "CO" },
+  { name: "Winsport CO",           url: "http://181.78.85.59:2500/play/a030/index.m3u8",                   region: "CO" },
+  { name: "TIGO SPORT",            url: "http://45.171.64.30:2000/play/a08e/index.m3u8",                   region: "LAT" },
+];
+
+// ── REGION → FLAG MAP ──────────────────────────────────────────────────────────
+const FLAG = {
+  AR:"🇦🇷", CO:"🇨🇴", MX:"🇲🇽", CL:"🇨🇱", BR:"🇧🇷", PE:"🇵🇪", VE:"🇻🇪",
+  LAT:"🌎", INT:"🌐", USA:"🇺🇸", UK:"🇬🇧", FR:"🇫🇷", DE:"🇩🇪", IT:"🇮🇹",
+  ES:"🇪🇸", TR:"🇹🇷", RU:"🇷🇺", UA:"🇺🇦", BG:"🇧🇬", CZ:"🇨🇿", IL:"🇮🇱",
+  IN:"🇮🇳", PT:"🇵🇹", AU:"🇦🇺", SA:"🇸🇦", QA:"🇶🇦"
+};
+
+// ── STATE ──────────────────────────────────────────────────────────────────────
+let current = null;
+let activeFilter = "All";
+let hls = null;
+
+// ── UNIQUE REGIONS ─────────────────────────────────────────────────────────────
+const regions = ["All", ...new Set(RAW_CHANNELS.map(c => c.region))];
+
+// ── ABBREV ICON (2-3 chars) ────────────────────────────────────────────────────
+function abbrev(name) {
+  const parts = name.replace(/[^\w\s]/g,'').trim().split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return name.slice(0,3).toUpperCase();
+}
+
+// ── FILTER / SEARCH ────────────────────────────────────────────────────────────
+function filtered() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  return RAW_CHANNELS.filter(c =>
+    (activeFilter === "All" || c.region === activeFilter) &&
+    c.name.toLowerCase().includes(q)
+  );
+}
+
+// ── PLAY CHANNEL ──────────────────────────────────────────────────────────────
+function play(ch) {
+  current = ch;
+  document.getElementById('playerOverlay').style.display = 'none';
+  document.getElementById('nowPlaying').style.display = 'flex';
+  document.getElementById('npIcon').textContent  = abbrev(ch.name);
+  document.getElementById('npName').textContent  = ch.name;
+  document.getElementById('npUrl').textContent   = ch.url;
+  document.getElementById('errorMsg').classList.remove('visible');
+  document.getElementById('loadingSpinner').classList.add('active');
+
+  const video = document.getElementById('videoPlayer');
+
+  if (hls) { hls.destroy(); hls = null; }
+
+  if (Hls.isSupported()) {
+    hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+    hls.loadSource(ch.url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      document.getElementById('loadingSpinner').classList.remove('active');
+      video.play().catch(() => {});
+    });
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data.fatal) {
+        document.getElementById('loadingSpinner').classList.remove('active');
+        document.getElementById('errorMsg').classList.add('visible');
+      }
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = ch.url;
+    video.addEventListener('loadedmetadata', () => {
+      document.getElementById('loadingSpinner').classList.remove('active');
+      video.play().catch(() => {});
+    }, { once: true });
+    video.addEventListener('error', () => {
+      document.getElementById('loadingSpinner').classList.remove('active');
+      document.getElementById('errorMsg').classList.add('visible');
+    }, { once: true });
+  } else {
+    document.getElementById('loadingSpinner').classList.remove('active');
+    document.getElementById('errorMsg').classList.add('visible');
+  }
+
+  render();
+}
+
+// ── RENDER FILTERS ─────────────────────────────────────────────────────────────
+function renderFilters() {
+  const el = document.getElementById('filters');
+  el.innerHTML = regions.map(r =>
+    `<button class="filter-btn ${r === activeFilter ? 'active' : ''}" onclick="setFilter('${r}')">
+      ${r === 'All' ? '🌍 All' : (FLAG[r] || '') + ' ' + r}
+    </button>`
+  ).join('');
+}
+
+function setFilter(r) {
+  activeFilter = r;
+  renderFilters();
+  render();
+}
+
+// ── RENDER SIDEBAR + GRID ──────────────────────────────────────────────────────
+function render() {
+  const list = filtered();
+  const listEl = document.getElementById('channelList');
+  const gridEl = document.getElementById('channelGrid');
+  const noRes  = document.getElementById('noResults');
+
+  document.getElementById('sidebarCount').textContent =
+    `${list.length} Channel${list.length !== 1 ? 's' : ''}`;
+
+  if (list.length === 0) {
+    listEl.innerHTML = '';
+    gridEl.innerHTML = '';
+    noRes.style.display = 'block';
+    return;
+  }
+  noRes.style.display = 'none';
+
+  const isActive = ch => current && current.url === ch.url;
+
+  listEl.innerHTML = list.map((ch, i) =>
+    `<div class="channel-item ${isActive(ch) ? 'active' : ''}" onclick="play(RAW_CHANNELS[${RAW_CHANNELS.indexOf(ch)}])">
+      <div class="ch-icon">${abbrev(ch.name)}</div>
+      <div class="ch-info">
+        <div class="ch-name">${ch.name}</div>
+        <div class="ch-tag">${(FLAG[ch.region]||'') + ' ' + ch.region}</div>
+      </div>
+      <span class="live-pill">LIVE</span>
+    </div>`
+  ).join('');
+
+  gridEl.innerHTML = list.map(ch =>
+    `<div class="ch-card ${isActive(ch) ? 'active' : ''}" onclick="play(RAW_CHANNELS[${RAW_CHANNELS.indexOf(ch)}])">
+      <div class="card-icon">${abbrev(ch.name)}</div>
+      <div class="card-name">${ch.name}</div>
+      <div class="card-tag">${(FLAG[ch.region]||'') + ' ' + ch.region}</div>
+    </div>`
+  ).join('');
+}
+
+// ── SEARCH ────────────────────────────────────────────────────────────────────
+document.getElementById('searchInput').addEventListener('input', render);
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+renderFilters();
+render();
+</script>
+</body>
+</html>
